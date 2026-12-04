@@ -172,10 +172,10 @@ fi
 summary "### PillDrops run — $verdict"
 shown=$(printf '%s\n' "$CMD" | sed '/^[[:space:]]*$/d' | head -1)
 [ "$(printf '%s\n' "$CMD" | sed '/^[[:space:]]*$/d' | wc -l)" -gt 1 ] && shown="$shown …"
-pr_comment "**PillDrops run** for ${SHA:0:7}: $verdict"$'\n\n'"\`$shown\` on template \`$TEMPLATE\`${PREVIEW:+, report: $PREVIEW}${RUN_URL:+ · [logs]($RUN_URL)}"
+pr_comment "**PillDrops run** for ${SHA:0:7}: $verdict"$'\n\n'"\`$shown\` on template \`$TEMPLATE\`${PORT:+${PREVIEW:+, report: $PREVIEW}}${RUN_URL:+ · [logs]($RUN_URL)}"
 summary ""
 summary "Template \`$TEMPLATE\` · sandbox \`$SBID\`"
-if [ -n "$PREVIEW" ]; then
+if [ -n "$PORT" ] && [ -n "$PREVIEW" ]; then
   summary ""
   summary "Artifacts/report: [$PREVIEW]($PREVIEW)"
 fi
