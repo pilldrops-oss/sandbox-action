@@ -20,7 +20,12 @@
 #   INPUT_GITHUB_TOKEN  token for that comment
 set -euo pipefail
 
-die() { printf '::error::%s\n' "$*" >&2; exit 1; }
+die() {
+  printf '::error::%s\n' "$*" >&2
+  # Once the PR comment helper exists, a setup failure is explained on the PR, not only in the log.
+  if declare -F pr_comment >/dev/null; then pr_comment "**PillDrops** could not run: $*${RUN_URL:+ · [logs]($RUN_URL)}"; fi
+  exit 1
+}
 log() { printf '▸ %s\n' "$*"; }
 
 API_KEY="${INPUT_API_KEY:-}"
@@ -100,17 +105,19 @@ cleanup() {
 trap cleanup EXIT
 
 # WORKDIR is where the command runs, so `run: pytest` works on an uploaded repo.
-# The CLI unpacks a directory relative to the sandbox home (leading slash dropped)
-# but honours an absolute destination for a single file; mirror both.
+# A directory lands under the sandbox home; a single file honours an absolute destination.
 WORKDIR=""
 if [ -n "$SRC" ]; then
   [ -e "$SRC" ] || die "path not found: $SRC"
   if [ -d "$SRC" ]; then
-    rel="${DEST#/}"
-    log "uploading $SRC → \$HOME/$rel"
+    # The files API resolves a relative path against root's home, which a template that
+    # runs as another user (android) cannot write; ask the sandbox for its real home.
+    # shellcheck disable=SC2016  # $HOME expands inside the sandbox
+    home=$(pilldrops exec "$SBID" -- sh -c 'printf %s "$HOME"') || die "could not read the sandbox home"
+    WORKDIR="${home:-/root}/${DEST#/}"
+    log "uploading $SRC → $WORKDIR"
     # Upload the contents: the CLI nests any directory but "." under its own name.
-    (cd "$SRC" && pilldrops cp -r . "$SBID:$rel") || die "upload failed"
-    WORKDIR="\$HOME/$rel"
+    (cd "$SRC" && pilldrops cp -r . "$SBID:$WORKDIR") || die "upload failed"
   else
     log "uploading $SRC → $DEST"
     pilldrops cp "$SRC" "$SBID:$DEST" || die "upload failed"
