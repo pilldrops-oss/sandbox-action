@@ -52,6 +52,8 @@ summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '%s\n' "$*" >> "$GITHUB_
 # On a pull request GITHUB_SHA is GitHub's merge commit; name the commit the author pushed.
 SHA=$(jq -r '.pull_request.head.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}" 2>/dev/null || true)
 SHA="${SHA:-${GITHUB_SHA:-}}"
+RUN_URL=""
+[ -n "${GITHUB_RUN_ID:-}" ] && RUN_URL="${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
 # pr_comment posts $1 on the pull request, replacing this job's earlier comment so pushes don't pile up.
 pr_comment() {
@@ -161,7 +163,9 @@ else
   verdict="❌ failed (exit $RC)"
 fi
 summary "### PillDrops run — $verdict"
-pr_comment "**PillDrops run** for ${SHA:0:7}: $verdict"$'\n\n'"\`$CMD\` on template \`$TEMPLATE\`${PREVIEW:+, report: $PREVIEW}"
+shown=$(printf '%s\n' "$CMD" | sed '/^[[:space:]]*$/d' | head -1)
+[ "$(printf '%s\n' "$CMD" | sed '/^[[:space:]]*$/d' | wc -l)" -gt 1 ] && shown="$shown …"
+pr_comment "**PillDrops run** for ${SHA:0:7}: $verdict"$'\n\n'"\`$shown\` on template \`$TEMPLATE\`${PREVIEW:+, report: $PREVIEW}${RUN_URL:+ · [logs]($RUN_URL)}"
 summary ""
 summary "Template \`$TEMPLATE\` · sandbox \`$SBID\`"
 if [ -n "$PREVIEW" ]; then
