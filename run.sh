@@ -49,6 +49,10 @@ command -v pilldrops >/dev/null 2>&1 || die "pilldrops CLI not found on PATH"
 out() { [ -n "${GITHUB_OUTPUT:-}" ] && printf '%s=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"; return 0; }
 summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"; return 0; }
 
+# On a pull request GITHUB_SHA is GitHub's merge commit; name the commit the author pushed.
+SHA=$(jq -r '.pull_request.head.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}" 2>/dev/null || true)
+SHA="${SHA:-${GITHUB_SHA:-}}"
+
 # pr_comment posts $1 on the pull request, replacing this job's earlier comment so pushes don't pile up.
 pr_comment() {
   [ "${INPUT_COMMENT:-true}" = "true" ] && [ -n "${INPUT_GITHUB_TOKEN:-}" ] && [ -n "${GITHUB_EVENT_PATH:-}" ] || return 0
@@ -102,7 +106,8 @@ if [ -n "$SRC" ]; then
   if [ -d "$SRC" ]; then
     rel="${DEST#/}"
     log "uploading $SRC → \$HOME/$rel"
-    pilldrops cp -r "$SRC" "$SBID:$rel" || die "upload failed"
+    # Upload the contents: the CLI nests any directory but "." under its own name.
+    (cd "$SRC" && pilldrops cp -r . "$SBID:$rel") || die "upload failed"
     WORKDIR="\$HOME/$rel"
   else
     log "uploading $SRC → $DEST"
@@ -117,12 +122,21 @@ if [ -n "$SERVE" ]; then
   serve_cmd="PORT=$PORT $SERVE"
   [ -n "$WORKDIR" ] && serve_cmd="cd $WORKDIR && PORT=$PORT $SERVE"
   pilldrops start "$SBID" --port "$PORT" -- sh -c "$serve_cmd" || die "server failed to start"
+  # start returns once the process launches; wait for the port so a crashed app fails the step.
+  log "waiting for port $PORT"
+  wait_rc=0
+  pilldrops exec "$SBID" --timeout 55 -- bash -c "for _ in \$(seq 45); do (: > /dev/tcp/127.0.0.1/$PORT) 2>/dev/null && exit 0; sleep 1; done; exit 1" || wait_rc=$?
+  if [ "$wait_rc" -eq 1 ]; then
+    KEEP=false
+    die "nothing listens on port $PORT after 45s: check that the app starts and binds \$PORT"
+  fi
+  [ "$wait_rc" -eq 0 ] || printf '::warning::could not check that port %s is listening (exit %s)\n' "$PORT" "$wait_rc"
   log "preview: ${PREVIEW:-<sandbox url>}"
   summary "### PillDrops preview"
   summary ""
   summary "Sandbox \`$SBID\` is serving on port $PORT."
   [ -n "$PREVIEW" ] && summary "" && summary "**[Open the preview →]($PREVIEW)**"
-  pr_comment "**PillDrops preview** for ${GITHUB_SHA:0:7}: ${PREVIEW:-sandbox \`$SBID\`}"$'\n\n'"Template \`$TEMPLATE\`, sandbox \`$SBID\`, live for ${TIMEOUT}s."
+  pr_comment "**PillDrops preview** for ${SHA:0:7}: ${PREVIEW:-sandbox \`$SBID\`}"$'\n\n'"Template \`$TEMPLATE\`, sandbox \`$SBID\`, live for ${TIMEOUT}s."
   out exit-code 0
   exit 0
 fi
@@ -147,7 +161,7 @@ else
   verdict="❌ failed (exit $RC)"
 fi
 summary "### PillDrops run — $verdict"
-pr_comment "**PillDrops run** for ${GITHUB_SHA:0:7}: $verdict"$'\n\n'"\`$CMD\` on template \`$TEMPLATE\`${PREVIEW:+, report: $PREVIEW}"
+pr_comment "**PillDrops run** for ${SHA:0:7}: $verdict"$'\n\n'"\`$CMD\` on template \`$TEMPLATE\`${PREVIEW:+, report: $PREVIEW}"
 summary ""
 summary "Template \`$TEMPLATE\` · sandbox \`$SBID\`"
 if [ -n "$PREVIEW" ]; then
