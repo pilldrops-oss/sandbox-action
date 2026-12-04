@@ -5,7 +5,7 @@ PillDrops sandbox, from any GitHub workflow. The step fails when your command
 fails, and each pull request gets a comment with the result and the preview link.
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
 - uses: pilldrops-oss/sandbox-action@v1
   with:
     api-key: ${{ secrets.PILLDROPS_API_KEY }}
@@ -34,7 +34,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pilldrops-oss/sandbox-action@v1
         with:
           api-key: ${{ secrets.PILLDROPS_API_KEY }}
@@ -57,7 +57,7 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pilldrops-oss/sandbox-action@v1
         with:
           api-key: ${{ secrets.PILLDROPS_API_KEY }}
@@ -76,7 +76,7 @@ The `android-headless` template boots an Android 14 emulator with `adb`, so
 there is no emulator to install or cache on the runner.
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
 - uses: pilldrops-oss/sandbox-action@v1
   with:
     api-key: ${{ secrets.PILLDROPS_API_KEY }}
